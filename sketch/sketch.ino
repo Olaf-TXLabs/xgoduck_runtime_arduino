@@ -1042,6 +1042,30 @@ void setup() {
   asm volatile("nop" ::: "memory");
 }
 void loop() {
-  serviceStartupIpDisplay();
+  // Copy only the published snapshot; never access the live servo bus here.
+  VoltagePacket voltage = {};
+  bool fresh = false;
+  uint16_t mv = 0;
+  if (k_mutex_lock(&stateMu, K_NO_WAIT) == 0) {
+    voltage = voltageSnapshot;
+    k_mutex_unlock(&stateMu);
+    if (voltage.servoMask &&
+        uint32_t(micros() - voltage.sampleUs) <= 400000u) {
+      uint8_t sorted[NUM_MOTORS];
+      unsigned count = 0;
+      for (unsigned i = 0; i < NUM_MOTORS; ++i) {
+        const uint8_t v = voltage.deciV[i];
+        if (!(voltage.servoMask & (1u << i)) || !v || v == 0xff) continue;
+        unsigned j = count++;
+        for (; j > 0 && sorted[j - 1] > v; --j) sorted[j] = sorted[j - 1];
+        sorted[j] = v;
+      }
+      if (count) {
+        mv = 100u * sorted[(count - 1) / 2];
+        fresh = true;
+      }
+    }
+    serviceStartupIpDisplay(mv, fresh);
+  }
   delay(100);
 }
