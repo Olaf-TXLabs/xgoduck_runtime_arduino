@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino_LED_Matrix.h>
+#include "txlabs_battery_matrix.h"
 #include <stdio.h>
 #include <zephyr/sys/atomic.h>
 
@@ -66,24 +67,30 @@ static void renderIpFrame(Arduino_LED_Matrix& matrix, int width, int left) {
 }
 
 // Called by the Arduino loop, outside the motion and Bridge threads.
-static void serviceStartupIpDisplay() {
+static void serviceStartupIpDisplay(uint16_t mv, bool fresh) {
   static Arduino_LED_Matrix matrix;
   static bool shown = false, visible = false;
+  static txlabs::BatteryDisplay battery;
+  static bool matrixStarted = false;
+  static const uint32_t bootMs = millis();
   static int width = 0;
   static uint32_t shownAt = 0;
   if (!shown && atomic_get(&startupIpReady)) {
     width = buildIpColumns();
-    matrix.begin();
+    if (!matrixStarted) { matrix.begin(); matrixStarted = true; }
     shownAt = millis();
     shown = visible = true;
   }
-  if (!visible) return;
+  if (!visible) {
+    if (!shown && uint32_t(millis() - bootMs) < 30000u) return;
+    if (!matrixStarted) { matrix.begin(); matrixStarted = true; }
+    battery.service(matrix, millis(), mv, fresh);
+    return;
+  }
   const uint32_t elapsed = millis() - shownAt;
   if (elapsed >= 30000u) {
     matrix.clear();
-    // Let the scanner drive the LEDs off before stopping it.
-    delay(2);
-    matrix.end();
+    battery = txlabs::BatteryDisplay{};
     visible = false;
     return;
   }
