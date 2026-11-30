@@ -1041,7 +1041,19 @@ void setup() {
   // Thumb JUMP24 range; the Uno Q extension loader rejects it with ENOEXEC.
   asm volatile("nop" ::: "memory");
 }
+// TXLabs bench test: set to 1 and rebuild ONLY for display testing.
+// Simulated values never enter the robot telemetry or battery protection.
+#ifndef TXLABS_MATRIX_SIMULATION
+#define TXLABS_MATRIX_SIMULATION 0
+#endif
+
 void loop() {
+#if TXLABS_MATRIX_SIMULATION
+  static const uint32_t started = millis();
+  const uint32_t phase = ((millis() - started) / 8000u) % 6u;
+  constexpr uint16_t samples[] = {8400, 7900, 7450, 6800, 6500, 0};
+  serviceStartupIpDisplay(samples[phase], samples[phase] != 0);
+#else
   // Copy only the published snapshot; never access the live servo bus here.
   VoltagePacket voltage = {};
   bool fresh = false;
@@ -1067,5 +1079,6 @@ void loop() {
     }
     serviceStartupIpDisplay(mv, fresh);
   }
+#endif
   delay(100);
 }
